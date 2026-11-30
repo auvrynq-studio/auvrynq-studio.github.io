@@ -316,6 +316,11 @@
         type="search"
         placeholder="搜尋訂單、姓名、電話、商品"
       >
+      <select id="orderTypeFilter" class="field" aria-label="訂單類型" onchange="renderOrders()">
+  <option value="official">正式訂單</option>
+  <option value="test">測試訂單</option>
+  <option value="all">全部訂單</option>
+</select>
       <button id="refreshBtn" class="outline">重新整理</button>
     </div>
 
@@ -491,6 +496,8 @@
         .toLowerCase();
 
       const filtered = orders.filter(order => {
+  const selectedType = $("orderTypeFilter")?.value || "official";
+  if (selectedType !== "all" && order.order_type !== selectedType) return false;
         const text = [
           order.order_number,
           order.customer_name,
