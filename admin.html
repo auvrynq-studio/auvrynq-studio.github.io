@@ -454,14 +454,21 @@
     }
 
     function renderStats() {
-      $("totalCount").textContent = orders.length;
-      $("pendingCount").textContent =
-        orders.filter(o => o.status === "pending").length;
-      $("confirmedCount").textContent =
-        orders.filter(o => o.status === "confirmed").length;
-      $("shippedCount").textContent =
-        orders.filter(o => o.status === "shipped").length;
-    }
+  const officialOrders = orders.filter(
+    o => o.order_type === "official"
+  );
+
+  $("totalCount").textContent = officialOrders.length;
+
+  $("pendingCount").textContent =
+    officialOrders.filter(o => o.status === "pending").length;
+
+  $("confirmedCount").textContent =
+    officialOrders.filter(o => o.status === "confirmed").length;
+
+  $("shippedCount").textContent =
+    officialOrders.filter(o => o.status === "shipped").length;
+}
 
     function addText(parent, className, value) {
       const el = document.createElement("div");
