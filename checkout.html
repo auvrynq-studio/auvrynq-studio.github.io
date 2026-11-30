@@ -577,8 +577,9 @@ try {
   );
 
   if (!response.ok) {
-    throw new Error("LINE 通知失敗");
-  }
+  const errorData = await response.json();
+  throw new Error(errorData.error || "訂單送出失敗");
+}
 
   
 const result = await response.json();
@@ -592,7 +593,7 @@ window.location.href =
   encodeURIComponent(result.orderNumber);
 
 } catch (error) {
-  alert("訂單送出失敗，請稍後再試");
+  alert("訂單送出失敗：" + error.message);
 } finally {
   isSubmittingOrder = false;
 }
