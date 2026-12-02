@@ -693,6 +693,9 @@ if (!result.success || !result.orderNumber) {
   throw new Error("訂單回應缺少編號");
 }
 
+// 訂單成功成立後，自動清空購物車
+localStorage.removeItem("auvrynq_cart");
+
 window.location.href =
   "order-success.html?orderNumber=" +
   encodeURIComponent(result.orderNumber);
