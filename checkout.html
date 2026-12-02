@@ -192,9 +192,16 @@ button {
   完成付款並核對款項後，才會安排出貨。
 </p>
 
-<button type="button" onclick="placeOrder()">
+<button type="button" id="place-order-btn"
+  onclick="placeOrder()"
+  disabled
+  style="opacity:0.5;cursor:not-allowed;">
   PLACE ORDER / 確認送出訂單
 </button>
+
+<p id="checkout-warning"
+  style="color:#ff6666;font-size:13px;text-align:center;">
+</p>
 
 <a class="back" href="cart.html">
   BACK TO CART
@@ -454,7 +461,20 @@ function loadOrder() {
     );
     if (Array.isArray(data)) cart = data;
   } catch {}
+const placeOrderBtn = document.getElementById("place-order-btn");
+const checkoutWarning = document.getElementById("checkout-warning");
 
+if (cart.length === 0) {
+  placeOrderBtn.disabled = true;
+  placeOrderBtn.style.opacity = "0.5";
+  placeOrderBtn.style.cursor = "not-allowed";
+  checkoutWarning.textContent = "購物車目前沒有商品，請先加入商品再進行結帳。";
+} else {
+  placeOrderBtn.disabled = false;
+  placeOrderBtn.style.opacity = "1";
+  placeOrderBtn.style.cursor = "pointer";
+  checkoutWarning.textContent = "";
+}
   const items = document.getElementById("order-items");
   let total = 0;
 
@@ -482,6 +502,21 @@ let isSubmittingOrder = false;
 async function placeOrder() {
   if (isSubmittingOrder) return;
   isSubmittingOrder = true;
+  let cart = [];
+
+try {
+  const data = JSON.parse(
+    localStorage.getItem("auvrynq_cart") || "[]"
+  );
+
+  if (Array.isArray(data)) cart = data;
+} catch {}
+
+if (cart.length === 0) {
+  isSubmittingOrder = false;
+  alert("購物車是空的，請先選購商品");
+  return;
+}
   const name = document.getElementById("customer").value.trim();
   const phone = document.getElementById("phone").value.trim();
   const email = document.getElementById("email").value.trim();
@@ -512,13 +547,7 @@ if (
   alert("請完整填寫配送資料；宅配需另外選擇鄉鎮市區");
   return;
 }
-  const cart = JSON.parse(localStorage.getItem("auvrynq_cart") || "[]");
-
-  if (!cart.length) {
-  isSubmittingOrder = false;
-  alert("購物車是空的，請先選購商品");
-  return;
-}
+  
 
  const order = {
   name,
