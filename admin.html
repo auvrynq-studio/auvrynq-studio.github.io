@@ -851,6 +851,27 @@ for (const field of fulfillmentFields) {
   fulfillmentBox.appendChild(select);
 }
 
+const modeSelect = fulfillmentInputs.fulfillment_mode;
+const procurementSelect = fulfillmentInputs.procurement_status;
+
+function updateProcurementLock() {
+  const isPaid = order.payment_status === "paid";
+  const hasMode = modeSelect.value !== "undecided";
+
+  procurementSelect.disabled = !isPaid || !hasMode;
+
+  procurementSelect.style.opacity =
+    procurementSelect.disabled ? "0.5" : "1";
+
+  if (procurementSelect.disabled) {
+    procurementSelect.value =
+      order.procurement_status || "not_ordered";
+  }
+}
+
+modeSelect.addEventListener("change", updateProcurementLock);
+
+updateProcurementLock();
 const trackingLabel = document.createElement("label");
 trackingLabel.textContent = "物流單號";
 
