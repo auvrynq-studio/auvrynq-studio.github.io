@@ -84,9 +84,15 @@ button {
   <span id="subtotal">NT$0</span>
 </div>
 
-<a class="checkout" href="checkout.html">
+<a class="checkout" id="checkout-btn"
+   aria-disabled="true"
+   style="pointer-events:none;opacity:0.5;">
   PROCEED TO CHECKOUT
 </a>
+
+<p id="cart-warning"
+   style="color:#ff6666;font-size:13px;text-align:center;">
+</p>
 
 <a class="back" href="https://auvrynq-studio.github.io/index.html">
   CONTINUE SHOPPING
@@ -104,11 +110,49 @@ function getCart() {
     return [];
   }
 }
+async function getActiveProducts() {
+  const response = await fetch(
+    "https://auvrynq-line-notify.pp0906865901.workers.dev/products",
+    { cache: "no-store" }
+  );
 
-function renderCart() {
+  if (!response.ok) {
+    throw new Error("商品狀態查詢失敗");
+  }
+
+  const data = await response.json();
+
+  if (!data.success || !Array.isArray(data.products)) {
+    throw new Error("商品資料格式錯誤");
+  }
+
+  return new Set(
+    data.products.map(product => String(product.sku))
+  );
+}
+async function renderCart() {
   const cart = getCart();
   const container = document.getElementById("cart-items");
+  const checkoutBtn = document.getElementById("checkout-btn");
+  const warning = document.getElementById("cart-warning");
+
+  checkoutBtn.removeAttribute("href");
+  checkoutBtn.setAttribute("aria-disabled", "true");
+  checkoutBtn.style.pointerEvents = "none";
+  checkoutBtn.style.opacity = "0.5";
+
   container.innerHTML = "";
+  warning.textContent = "正在確認商品狀態...";
+
+  let activeProducts = null;
+  let hasUnavailable = false;
+
+  try {
+    activeProducts = await getActiveProducts();
+    warning.textContent = "";
+  } catch (error) {
+    warning.textContent = "暫時無法確認商品狀態，請重新整理頁面。";
+  }
 
   let total = 0;
 
@@ -117,6 +161,13 @@ function renderCart() {
   }
 
   cart.forEach((item, index) => {
+    const isUnavailable =
+  activeProducts !== null &&
+  !activeProducts.has(String(item.id));
+
+if (isUnavailable) {
+  hasUnavailable = true;
+}
     const quantity = Number(item.quantity) || 0;
     const price = Number(item.price) || 0;
     total += price * quantity;
@@ -141,7 +192,10 @@ img.alt = item.name || "AUVRYNQ";
 
     const name = document.createElement("strong");
     name.textContent = item.id + " | " + item.name;
-
+if (isUnavailable) {
+  name.textContent += "【商品已下架】";
+  name.style.color = "#ff6666";
+}
     const size = document.createElement("p");
     size.textContent = "SIZE: " + item.size;
 
@@ -169,6 +223,14 @@ img.alt = item.name || "AUVRYNQ";
 
   document.getElementById("subtotal").textContent =
     "NT$" + total.toLocaleString("en-US");
+  if (hasUnavailable) {
+  warning.textContent = "購物車內含已下架商品，請移除後再進行結帳。";
+} else if (activeProducts !== null && cart.length > 0) {
+  checkoutBtn.setAttribute("href", "checkout.html");
+  checkoutBtn.setAttribute("aria-disabled", "false");
+  checkoutBtn.style.pointerEvents = "auto";
+  checkoutBtn.style.opacity = "1";
+}
 }
 
 renderCart();
