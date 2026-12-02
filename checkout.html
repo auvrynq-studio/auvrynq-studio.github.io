@@ -452,8 +452,27 @@ const shippingFees = isIsland
     "目前為測試運費，正式出貨前須確認物流費率、包裹規格與配送限制。";
 }
 
+async function getActiveProducts() {
+  const response = await fetch(
+    "https://auvrynq-line-notify.pp0906865901.workers.dev/products",
+    { cache: "no-store" }
+  );
 
-function loadOrder() {
+  if (!response.ok) {
+    throw new Error("商品狀態查詢失敗");
+  }
+
+  const data = await response.json();
+
+  if (!data.success || !Array.isArray(data.products)) {
+    throw new Error("商品資料格式錯誤");
+  }
+
+  return new Set(
+    data.products.map(product => String(product.sku))
+  );
+}
+async function loadOrder() {
   let cart = [];
   try {
     const data = JSON.parse(
@@ -464,16 +483,33 @@ function loadOrder() {
 const placeOrderBtn = document.getElementById("place-order-btn");
 const checkoutWarning = document.getElementById("checkout-warning");
 
+placeOrderBtn.disabled = true;
+placeOrderBtn.style.opacity = "0.5";
+placeOrderBtn.style.cursor = "not-allowed";
+
 if (cart.length === 0) {
-  placeOrderBtn.disabled = true;
-  placeOrderBtn.style.opacity = "0.5";
-  placeOrderBtn.style.cursor = "not-allowed";
   checkoutWarning.textContent = "購物車目前沒有商品，請先加入商品再進行結帳。";
 } else {
-  placeOrderBtn.disabled = false;
-  placeOrderBtn.style.opacity = "1";
-  placeOrderBtn.style.cursor = "pointer";
-  checkoutWarning.textContent = "";
+  checkoutWarning.textContent = "正在確認商品狀態...";
+
+  try {
+    const activeProducts = await getActiveProducts();
+
+    const hasUnavailable = cart.some(
+      item => !activeProducts.has(String(item.id))
+    );
+
+    if (hasUnavailable) {
+      checkoutWarning.textContent = "購物車內含已下架商品，請返回購物車移除後再結帳。";
+    } else {
+      placeOrderBtn.disabled = false;
+      placeOrderBtn.style.opacity = "1";
+      placeOrderBtn.style.cursor = "pointer";
+      checkoutWarning.textContent = "";
+    }
+  } catch (error) {
+    checkoutWarning.textContent = "暫時無法確認商品狀態，請重新整理頁面。";
+  }
 }
   const items = document.getElementById("order-items");
   let total = 0;
@@ -517,6 +553,23 @@ if (cart.length === 0) {
   alert("購物車是空的，請先選購商品");
   return;
 }
+  try {
+  const activeProducts = await getActiveProducts();
+
+  const hasUnavailable = cart.some(
+    item => !activeProducts.has(String(item.id))
+  );
+
+  if (hasUnavailable) {
+    isSubmittingOrder = false;
+    alert("購物車內含已下架商品，請返回購物車移除後再結帳。");
+    return;
+  }
+} catch (error) {
+  isSubmittingOrder = false;
+  alert("目前無法確認商品狀態，請稍後重新整理再試。");
+  return;
+}
   const name = document.getElementById("customer").value.trim();
   const phone = document.getElementById("phone").value.trim();
   const email = document.getElementById("email").value.trim();
@@ -548,7 +601,30 @@ if (
   return;
 }
   
+const subtotal = Number(
+  document.getElementById("subtotal")
+    .textContent.replace(/[^0-9]/g, "")
+) || 0;
 
+const shippingFee = Number(
+  document.getElementById("shipping-fee")
+    .textContent.replace(/[^0-9]/g, "")
+) || 0;
+
+const grandTotal = Number(
+  document.getElementById("grand-total")
+    .textContent.replace(/[^0-9]/g, "")
+) || 0;
+
+if (
+  subtotal <= 0 ||
+  shippingFee <= 0 ||
+  grandTotal !== subtotal + shippingFee
+) {
+  isSubmittingOrder = false;
+  alert("訂單金額尚未正確計算，請重新確認配送方式及運費。");
+  return;
+}
  const order = {
   name,
   phone,
@@ -629,8 +705,12 @@ window.location.href =
 
 }
 
-loadOrder();
-updateShipping();
+async function initCheckout() {
+  await loadOrder();
+  updateShipping();
+}
+
+initCheckout();
 </script>
 </body>
 </html>
