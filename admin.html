@@ -788,6 +788,7 @@ paymentSave.addEventListener("click", async () => {
     );
 
     order.payment_status = newPaymentStatus;
+    updateProcurementLock();
     paymentSave.textContent = "已儲存";
     setNotice("付款狀態已更新：" + paymentOptions[newPaymentStatus]);
   } catch (error) {
