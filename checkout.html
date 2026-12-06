@@ -691,7 +691,67 @@ if (
   pendingOrder &&
   pendingOrder.fingerprint !== fingerprint
 ) {
-  alert("上一筆訂單的成立狀態尚未確認，請恢復原本的訂單資料後重試，或聯繫客服確認。");
+  const confirmed = confirm(
+    "上一筆訂單的成立狀態尚未確認，是否進行安全恢復？"
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  const recoveryResponse = await fetch(
+    "https://auvrynq-line-notify.pp0906865901.workers.dev/orders/recover",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        idempotency_key: pendingOrder.key
+      })
+    }
+  );
+
+  const recoveryResult = await recoveryResponse.json();
+
+  if (!recoveryResponse.ok || !recoveryResult.success) {
+    alert("目前無法確認上一筆訂單狀態，請稍後再試。");
+    return;
+  }
+
+  const currentPending = JSON.parse(
+    localStorage.getItem(storageKey) || "null"
+  );
+
+  if (!currentPending || currentPending.key !== pendingOrder.key) {
+    alert("訂單狀態已變更，請重新整理頁面。");
+    return;
+  }
+
+  if (
+    recoveryResult.state === "existing" &&
+    recoveryResult.orderNumber
+  ) {
+    alert("上一筆訂單已成功成立，將帶您前往訂單確認頁面。");
+
+    localStorage.removeItem(storageKey);
+
+    window.location.href =
+      "order-success.html?orderNumber=" +
+      encodeURIComponent(recoveryResult.orderNumber);
+
+    return;
+  }
+
+  if (recoveryResult.state === "revoked") {
+    localStorage.removeItem(storageKey);
+
+    alert("上一筆未成立的訂單識別碼已安全作廢，請重新確認資料後送出訂單。");
+
+    return;
+  }
+
+  alert("無法確認訂單狀態，請聯繫客服。");
   return;
 }
 
