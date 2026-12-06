@@ -1103,7 +1103,42 @@ editButton.addEventListener("click", () => {
   priceInput.min = "0";
   priceInput.step = "1";
 
-  const categoryInput = addField("商品分類", product.category);
+  const categoryLabel = document.createElement("label");
+categoryLabel.textContent = "商品分類";
+
+const categoryInput = document.createElement("select");
+categoryInput.required = true;
+categoryInput.style.cssText = "width:100%;padding:10px;";
+
+for (const [value, text] of [
+  ["", "請選擇商品分類"],
+  ["tops", "上衣 TOPS"],
+  ["bottoms", "褲裝 BOTTOMS"],
+  ["outerwear", "外套 OUTERWEAR"],
+  ["accessories", "配件 ACCESSORIES"]
+]) {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = text;
+  categoryInput.appendChild(option);
+}
+
+const categoryMap = {
+  "上衣 TOPS": "tops",
+  "褲裝 BOTTOMS": "bottoms",
+  "外套 OUTERWEAR": "outerwear",
+  "配件 ACCESSORIES": "accessories"
+};
+
+categoryInput.value =
+  categoryMap[product.category] || product.category || "";
+
+if (categoryInput.selectedIndex === -1) {
+  categoryInput.value = "";
+}
+
+categoryLabel.appendChild(categoryInput);
+form.appendChild(categoryLabel);
 
   let sizes = [];
 
