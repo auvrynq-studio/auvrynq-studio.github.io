@@ -734,7 +734,18 @@ if (
   ) {
     alert("上一筆訂單已成功成立，將帶您前往訂單確認頁面。");
 
-    localStorage.removeItem(storageKey);
+    const currentCartSnapshot = JSON.stringify(
+  JSON.parse(localStorage.getItem("auvrynq_cart") || "[]")
+);
+
+if (
+  typeof pendingOrder.cartSnapshot === "string" &&
+  pendingOrder.cartSnapshot === currentCartSnapshot
+) {
+  localStorage.removeItem("auvrynq_cart");
+}
+
+localStorage.removeItem(storageKey);
 
     window.location.href =
       "order-success.html?orderNumber=" +
@@ -758,7 +769,8 @@ if (
 if (!pendingOrder) {
   pendingOrder = {
     key: crypto.randomUUID(),
-    fingerprint: fingerprint
+    fingerprint: fingerprint,
+    cartSnapshot: JSON.stringify(cart)
   };
 
   localStorage.setItem(
