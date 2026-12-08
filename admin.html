@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -338,6 +339,11 @@
       .order-bottom { flex-wrap: wrap; }
       .status-select { width: 100%; }
     }
+    .cost-fields { border:1px solid var(--line); padding:16px; min-width:0; text-align:left; }
+    .cost-fields legend { color:var(--accent); font-size:14px; }
+    .cost-fields label { display:block; margin:10px 0; }
+    .cost-fields input { display:block; width:100%; padding:10px; margin-top:6px; background:#1b1b1b; color:white; border:1px solid #383838; }
+    .cost-summary { white-space:pre-line; line-height:1.8; color:var(--accent); overflow-wrap:anywhere; font-size:14px; }
   </style>
 </head>
 <body>
@@ -450,6 +456,9 @@
   <label>商品描述</label>
   <textarea id="productDescription" rows="4" maxlength="5000"></textarea>
 
+  <fieldset id="newCostFields" class="cost-fields">
+    <legend>私人採購與成本資料</legend>
+  </fieldset>
   <label>上架狀態</label>
   <select id="productStatus">
     <option value="draft">草稿</option>
@@ -492,6 +501,10 @@
       $("dashboard").classList.add("hidden");
       $("loginPage").classList.remove("hidden");
       $("orderList").replaceChildren();
+      $("productList").replaceChildren();
+      $("productForm").reset();
+      $("productMessage").textContent = "";
+      newCosts.refresh();
     }
 
     function showDashboard() {
@@ -977,6 +990,57 @@ bottom.appendChild(fulfillmentBox);
       adminPassword = "";
       orders = [];
     });
+  const COST_FIELDS = [
+    ["supplier_name", "批發商名稱", false],
+    ["supplier_sku", "批發商商品編號", false],
+    ["wholesale_cost", "商品批發成本 NT$", true],
+    ["inbound_shipping_cost", "單件進貨運費 NT$", true],
+    ["packaging_cost", "單件包裝成本 NT$", true]
+  ];
+  const MAX_COST = Math.floor(Number.MAX_SAFE_INTEGER / 3);
+  function readCosts(inputs) {
+    return Object.fromEntries(COST_FIELDS.map(([key, label, numeric]) => {
+      const value = inputs[key].value.trim();
+      if (!numeric) return [key, value];
+      if (value === "") return [key, null];
+      const n = Number(value);
+      if (!Number.isSafeInteger(n) || n < 0 || n > MAX_COST) throw new Error(label + "：請輸入有效的非負整數");
+      return [key, n];
+    }));
+  }
+  function costSummary(price, costs) {
+    const values = COST_FIELDS.filter(f => f[2]).map(([key]) => costs[key]);
+    const money = n => "NT$ " + n.toLocaleString("zh-TW");
+    if (!values.every(n => Number.isSafeInteger(n) && n >= 0) || !Number.isSafeInteger(values.reduce((a,b)=>a+b,0))) return "成本尚未完整設定（無成本請填 0）";
+    const total = values.reduce((a,b)=>a+b,0);
+    if (!Number.isSafeInteger(price) || price < 0) return "總成本：" + money(total) + "\n請輸入有效售價";
+    const profit = price - total;
+    return "總成本：" + money(total) + "\n預估商品利潤：" + money(profit) + "\n預估利潤率：" + (price > 0 ? (profit / price * 100).toFixed(2) + "%" : "不適用（售價為零）");
+  }
+  function mountCosts(box, priceInput, product = {}) {
+    const inputs = {};
+    for (const [key, title, numeric] of COST_FIELDS) {
+      const label = document.createElement("label");
+      label.textContent = title;
+      const input = document.createElement("input");
+      input.type = numeric ? "number" : "text";
+      if (numeric) { input.min = "0"; input.step = "1"; input.max = String(MAX_COST); input.placeholder = "未設定請留空"; }
+      else input.maxLength = 200;
+      input.value = product[key] ?? "";
+      label.appendChild(input); box.appendChild(label); inputs[key] = input;
+    }
+    const summary = addText(box, "cost-summary", "");
+    summary.setAttribute("aria-live", "polite");
+    function refresh() {
+      try { summary.textContent = costSummary(priceInput.value.trim() === "" ? null : Number(priceInput.value), readCosts(inputs)); }
+      catch (error) { summary.textContent = error.message; }
+    }
+    box.addEventListener("input", refresh);
+    priceInput.addEventListener("input", refresh);
+    refresh();
+    return { inputs, refresh };
+  }
+  const newCosts = mountCosts($("newCostFields"), $("productPrice"));
   // AUVRYNQ 商品管理：新增商品表單
 $("productForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -1005,6 +1069,7 @@ $("productForm").addEventListener("submit", async (event) => {
   message.textContent = "";
 
   try {
+    Object.assign(product, readCosts(newCosts.inputs));
     const result = await apiRequest("/admin/products", {
       method: "POST",
       body: JSON.stringify(product)
@@ -1013,6 +1078,7 @@ $("productForm").addEventListener("submit", async (event) => {
     message.textContent = "商品新增成功！編號：" + result.id;
 
     $("productForm").reset();
+    newCosts.refresh();
     await loadProducts();
   } catch (error) {
     message.textContent = "商品新增失敗：" + error.message;
@@ -1029,7 +1095,9 @@ async function loadProducts() {
   container.textContent = "商品資料載入中...";
 
   try {
+    const sessionPassword = adminPassword;
     const result = await apiRequest("/admin/products");
+    if (!adminPassword || adminPassword !== sessionPassword) return;
 
     const products = result.products || [];
 
@@ -1061,6 +1129,8 @@ async function loadProducts() {
 
       card.appendChild(title);
 card.appendChild(details);
+      addText(card, "detail-value", "批發商：" + (product.supplier_name || "未設定") + "｜原始編號：" + (product.supplier_sku || "未設定"));
+      addText(card, "cost-summary", costSummary(product.price, product));
 
 // AUVRYNQ 商品編輯按鈕
 const editButton = document.createElement("button");
@@ -1102,6 +1172,14 @@ editButton.addEventListener("click", () => {
   const priceInput = addField("商品價格 NT$", product.price, "number");
   priceInput.min = "0";
   priceInput.step = "1";
+  priceInput.required = true;
+  const costBox = document.createElement("fieldset");
+  costBox.className = "cost-fields";
+  const costLegend = document.createElement("legend");
+  costLegend.textContent = "私人採購與成本資料";
+  costBox.appendChild(costLegend);
+  form.appendChild(costBox);
+  const editCosts = mountCosts(costBox, priceInput, product);
 
   const categoryLabel = document.createElement("label");
 categoryLabel.textContent = "商品分類";
@@ -1215,6 +1293,7 @@ form.appendChild(categoryLabel);
     message.textContent = "儲存中...";
 
     try {
+      Object.assign(updatedProduct, readCosts(editCosts.inputs));
       await apiRequest("/admin/products/" + product.id, {
         method: "PATCH",
         body: JSON.stringify(updatedProduct)
