@@ -107,11 +107,85 @@ select {
   font-size: 14px;
 }
 
-.notice {
-  margin-top: 30px;
+.quantity-section {
+  margin-top: 25px;
+}
+
+.quantity-control {
+  display: grid;
+  grid-template-columns: 50px 1fr 50px;
+  width: 100%;
+  border: 1px solid #555;
+  background: #171717;
+}
+
+.quantity-control button {
+  min-height: 50px;
+  background: #171717;
+  color: #fff;
+  border: none;
+  font-size: 22px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.quantity-control button:hover:not(:disabled) {
+  background: #303030;
+}
+
+.quantity-control button:disabled {
+  color: #555;
+  cursor: not-allowed;
+}
+
+.quantity-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid #555;
+  border-right: 1px solid #555;
+  font-size: 16px;
+}
+
+.quantity-hint {
+  margin-top: 10px;
   color: #888;
+  font-size: 11px;
+}
+
+.add-to-cart {
+  width: 100%;
+  margin-top: 25px;
+  padding: 18px;
+  background: #fff;
+  color: #111;
+  border: none;
   font-size: 13px;
-  line-height: 1.8;
+  letter-spacing: 2px;
+  cursor: pointer;
+}
+
+.add-to-cart:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.view-cart {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 17px;
+  background: transparent;
+  color: #fff;
+  border: 1px solid #555;
+  text-align: center;
+  text-decoration: none;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+
+.view-cart:hover {
+  background: #222;
 }
 
 .back {
@@ -162,7 +236,7 @@ footer {
     商品資料載入中...
   </div>
 
-  <a class="back" href="tops.html">
+  <a id="backLink" class="back" href="index.html">
     BACK TO COLLECTION
   </a>
 
@@ -176,6 +250,8 @@ footer {
 
 const API_URL =
   "https://auvrynq-line-notify.pp0906865901.workers.dev";
+
+const MAX_QUANTITY = 30;
 
 async function loadProduct() {
 
@@ -195,7 +271,8 @@ async function loadProduct() {
   try {
 
     const response = await fetch(
-      API_URL + "/products"
+      API_URL + "/products",
+      { cache: "no-store" }
     );
 
     if (!response.ok) {
@@ -204,11 +281,11 @@ async function loadProduct() {
 
     const data = await response.json();
 
-    if (!data.success) {
+    if (!data.success || !Array.isArray(data.products)) {
       throw new Error("商品資料讀取失敗");
     }
 
-    const product = (data.products || []).find(
+    const product = data.products.find(
       item => item.sku === sku
     );
 
@@ -218,8 +295,31 @@ async function loadProduct() {
       return;
     }
 
+    const productPrice = Number(product.price);
+
+    if (
+      !Number.isSafeInteger(productPrice) ||
+      productPrice < 0
+    ) {
+      throw new Error("商品價格異常");
+    }
+
     document.title =
       product.name + " | AUVRYNQ";
+
+    const categoryLinks = {
+      tops: "tops.html",
+      bottoms: "bottoms.html",
+      outerwear: "outerwear.html",
+      accessories: "accessories.html"
+    };
+
+    document.getElementById("backLink").href =
+      Object.prototype.hasOwnProperty.call(
+        categoryLinks, product.category
+      )
+        ? categoryLinks[product.category]
+        : "index.html";
 
     container.replaceChildren();
 
@@ -235,8 +335,13 @@ async function loadProduct() {
     ) {
 
       const image = document.createElement("img");
+
       image.src = product.image_url;
       image.alt = product.name;
+
+      image.addEventListener("error", () => {
+        imageBox.textContent = "AUVRYNQ";
+      });
 
       imageBox.appendChild(image);
 
@@ -259,8 +364,7 @@ async function loadProduct() {
     const price = document.createElement("p");
     price.className = "price";
     price.textContent =
-      "NT$ " +
-      Number(product.price).toLocaleString("zh-TW");
+      "NT$ " + productPrice.toLocaleString("zh-TW");
 
     const description = document.createElement("p");
     description.className = "description";
@@ -269,8 +373,10 @@ async function loadProduct() {
 
     const sizeLabel = document.createElement("label");
     sizeLabel.textContent = "SELECT SIZE / 選擇尺寸";
+    sizeLabel.htmlFor = "product-size";
 
     const sizeSelect = document.createElement("select");
+    sizeSelect.id = "product-size";
 
     let sizes = [];
 
@@ -284,24 +390,33 @@ async function loadProduct() {
       sizes = [];
     }
 
+    sizes = sizes.filter(
+      size => typeof size === "string" && size.trim()
+    );
+
     if (sizes.length === 0) {
 
       const option = document.createElement("option");
+
       option.textContent = "尚未提供尺寸";
       option.value = "";
+
       sizeSelect.appendChild(option);
       sizeSelect.disabled = true;
 
     } else {
 
       const placeholder = document.createElement("option");
+
       placeholder.textContent = "請選擇尺寸";
       placeholder.value = "";
+
       sizeSelect.appendChild(placeholder);
 
       sizes.forEach(size => {
 
         const option = document.createElement("option");
+
         option.value = size;
         option.textContent = size;
 
@@ -311,10 +426,249 @@ async function loadProduct() {
 
     }
 
-    const notice = document.createElement("p");
-    notice.className = "notice";
-    notice.textContent =
-      "商品詳細資訊已載入。購物車連接功能將於下一階段完成。";
+    // AUVRYNQ QUANTITY CONTROL
+
+    let quantity = 1;
+
+    const quantitySection =
+      document.createElement("div");
+
+    quantitySection.className = "quantity-section";
+
+    const quantityLabel =
+      document.createElement("label");
+
+    quantityLabel.textContent =
+      "QUANTITY / 購買數量";
+
+    const quantityControl =
+      document.createElement("div");
+
+    quantityControl.className = "quantity-control";
+    quantityControl.setAttribute("role", "group");
+    quantityControl.setAttribute("aria-label", "購買數量");
+
+    const minusButton =
+      document.createElement("button");
+
+    minusButton.type = "button";
+    minusButton.textContent = "−";
+    minusButton.setAttribute("aria-label", "減少數量");
+
+    const quantityValue =
+      document.createElement("span");
+
+    quantityValue.className = "quantity-value";
+    quantityValue.setAttribute("aria-live", "polite");
+
+    const plusButton =
+      document.createElement("button");
+
+    plusButton.type = "button";
+    plusButton.textContent = "+";
+    plusButton.setAttribute("aria-label", "增加數量");
+
+    const quantityHint =
+      document.createElement("p");
+
+    quantityHint.className = "quantity-hint";
+    quantityHint.textContent =
+      "每款商品相同尺寸最多購買 30 件";
+
+    function updateQuantity() {
+
+      quantityValue.textContent = String(quantity);
+
+      minusButton.disabled =
+        quantity <= 1 || sizes.length === 0;
+
+      plusButton.disabled =
+        quantity >= MAX_QUANTITY || sizes.length === 0;
+
+    }
+
+    minusButton.addEventListener("click", () => {
+
+      if (quantity > 1) {
+        quantity--;
+        updateQuantity();
+      }
+
+    });
+
+    plusButton.addEventListener("click", () => {
+
+      if (quantity < MAX_QUANTITY) {
+        quantity++;
+        updateQuantity();
+      }
+
+    });
+
+    quantityControl.appendChild(minusButton);
+    quantityControl.appendChild(quantityValue);
+    quantityControl.appendChild(plusButton);
+
+    quantitySection.appendChild(quantityLabel);
+    quantitySection.appendChild(quantityControl);
+    quantitySection.appendChild(quantityHint);
+
+    updateQuantity();
+
+    // AUVRYNQ ADD TO CART
+
+    const addToCartButton =
+      document.createElement("button");
+
+    addToCartButton.type = "button";
+    addToCartButton.className = "add-to-cart";
+
+    addToCartButton.textContent =
+      "ADD TO CART / 加入購物車";
+
+    addToCartButton.disabled = sizes.length === 0;
+
+    addToCartButton.addEventListener("click", () => {
+
+      if (addToCartButton.disabled) return;
+
+      const selectedSize = sizeSelect.value;
+
+      if (!selectedSize || !sizes.includes(selectedSize)) {
+        alert("請先選擇尺寸");
+        return;
+      }
+
+      if (
+        !Number.isSafeInteger(quantity) ||
+        quantity < 1 ||
+        quantity > MAX_QUANTITY
+      ) {
+        alert("購買數量異常");
+        return;
+      }
+
+      let cart;
+
+      try {
+
+        cart = JSON.parse(
+          localStorage.getItem("auvrynq_cart") || "[]"
+        );
+
+      } catch (error) {
+
+        alert("購物車資料異常，請先檢查購物車");
+        return;
+
+      }
+
+      if (
+        !Array.isArray(cart) ||
+        cart.some(item =>
+          !item ||
+          typeof item !== "object" ||
+          Array.isArray(item)
+        )
+      ) {
+        alert("購物車資料格式異常");
+        return;
+      }
+
+      const matchingItems = cart.filter(item =>
+        item.id === product.sku &&
+        item.size === selectedSize
+      );
+
+      let existingQuantity = 0;
+
+      for (const item of matchingItems) {
+
+        const currentQuantity = Number(item.quantity);
+
+        if (
+          !Number.isSafeInteger(currentQuantity) ||
+          currentQuantity < 1 ||
+          currentQuantity > MAX_QUANTITY
+        ) {
+          alert("購物車商品數量異常，請先檢查購物車");
+          return;
+        }
+
+        existingQuantity += currentQuantity;
+
+      }
+
+      const newQuantity = existingQuantity + quantity;
+
+      if (
+        !Number.isSafeInteger(newQuantity) ||
+        newQuantity > MAX_QUANTITY
+      ) {
+
+        alert(
+          "相同商品及尺寸最多購買 30 件。" +
+          "\n購物車目前已有 " +
+          existingQuantity +
+          " 件。"
+        );
+
+        return;
+
+      }
+
+      const updatedItem = {
+        id: product.sku,
+        name: product.name,
+        price: productPrice,
+        size: selectedSize,
+        quantity: newQuantity,
+        image_url: product.image_url || ""
+      };
+
+      const updatedCart = cart.filter(item =>
+        !(
+          item.id === product.sku &&
+          item.size === selectedSize
+        )
+      );
+
+      updatedCart.push(updatedItem);
+
+      addToCartButton.disabled = true;
+      addToCartButton.textContent = "ADDING...";
+
+      try {
+
+        localStorage.setItem(
+          "auvrynq_cart",
+          JSON.stringify(updatedCart)
+        );
+
+        window.location.href = "cart.html";
+
+      } catch (error) {
+
+        addToCartButton.disabled = false;
+
+        addToCartButton.textContent =
+          "ADD TO CART / 加入購物車";
+
+        alert("無法儲存購物車，請稍後再試");
+
+      }
+
+    });
+
+    // VIEW CART
+
+    const viewCart = document.createElement("a");
+
+    viewCart.className = "view-cart";
+    viewCart.href = "cart.html";
+
+    viewCart.textContent =
+      "VIEW CART / 查看購物車";
 
     info.appendChild(skuText);
     info.appendChild(name);
@@ -322,85 +676,9 @@ async function loadProduct() {
     info.appendChild(description);
     info.appendChild(sizeLabel);
     info.appendChild(sizeSelect);
-    
-
-// AUVRYNQ ADD TO CART
-const addToCartButton = document.createElement("button");
-
-addToCartButton.textContent = "ADD TO CART / 加入購物車";
-
-addToCartButton.style.cssText = `
-  width: 100%;
-  margin-top: 25px;
-  padding: 18px;
-  background: #fff;
-  color: #111;
-  border: none;
-  font-size: 13px;
-  letter-spacing: 2px;
-  cursor: pointer;
-`;
-
-addToCartButton.addEventListener("click", () => {
-  if (addToCartButton.disabled) return;
-
-  const selectedSize = sizeSelect.value;
-
-  if (!selectedSize) {
-    alert("請先選擇尺寸");
-    return;
-  }
-
-  let cart;
-
-  try {
-    cart = JSON.parse(
-      localStorage.getItem("auvrynq_cart") || "[]"
-    );
-  } catch (error) {
-    alert("購物車資料異常，請先檢查購物車");
-    return;
-  }
-
-  if (!Array.isArray(cart)) {
-    alert("購物車資料格式異常");
-    return;
-  }
-
-addToCartButton.disabled = true;
-  addToCartButton.textContent = "ADDING...";
-  
-  const existingItem = cart.find(item =>
-    item.id === product.sku &&
-    item.size === selectedSize
-  );
-
-  if (existingItem) {
-    existingItem.quantity =
-      (Number(existingItem.quantity) || 0) + 1;
-  } else {
-    cart.push({
-  id: product.sku,
-  name: product.name,
-  price: Number(product.price),
-  size: selectedSize,
-  quantity: 1,
-  image_url: product.image_url || ""
-});
-  }
-
-  localStorage.setItem(
-    "auvrynq_cart",
-    JSON.stringify(cart)
-  );
-
-  window.location.href = "cart.html";
-});
-
-info.appendChild(addToCartButton);
-
-info.appendChild(notice);
-    
+    info.appendChild(quantitySection);
+    info.appendChild(addToCartButton);
+    info.appendChild(viewCart);
 
     layout.appendChild(imageBox);
     layout.appendChild(info);
